@@ -1,0 +1,31 @@
+﻿# Dependencies and virtual environment
+venv/
+python_packages/
+
+# Uploaded data and vector stores
+data/uploads/
+data/vector_store/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Environment files
+.env
+
+# IDE
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Work files
+work/
+*.log
+*.err
+server.log
+server.err
+err.txt
+run_server.bat

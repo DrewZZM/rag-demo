@@ -1,0 +1,198 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI RAG Demo — Document Q&A</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f5f5f5; color: #333; min-height: 100vh; display: flex; flex-direction: column; }
+        .header { background: #2563eb; color: #fff; padding: 20px 24px; text-align: center; }
+        .header h1 { font-size: 22px; margin-bottom: 4px; font-weight: 600; }
+        .header p { font-size: 13px; opacity: 0.85; }
+        .container { max-width: 800px; margin: 0 auto; width: 100%; flex: 1; display: flex; flex-direction: column; padding: 16px; }
+        .upload-section { background: #fff; border-radius: 10px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+        .upload-section h3 { font-size: 14px; margin-bottom: 10px; color: #555; font-weight: 600; }
+        .upload-area { border: 2px dashed #d0d0d0; border-radius: 8px; padding: 24px; text-align: center; cursor: pointer; transition: 0.2s; }
+        .upload-area:hover { border-color: #2563eb; background: #f8faff; }
+        .upload-area.dragover { border-color: #2563eb; background: #eef4ff; }
+        .upload-area p { font-size: 13px; color: #888; }
+        .upload-area .icon { font-size: 28px; margin-bottom: 6px; }
+        .status-badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; margin-left: 6px; }
+        .status-ready { background: #dcfce7; color: #166534; }
+        .status-missing { background: #fee2e2; color: #991b1b; }
+        .status-demo { background: #dbeafe; color: #1e40af; }
+        .chat-section { flex: 1; background: #fff; border-radius: 10px; display: flex; flex-direction: column; box-shadow: 0 1px 3px rgba(0,0,0,0.08); overflow: hidden; }
+        .messages { flex: 1; padding: 16px; overflow-y: auto; min-height: 300px; max-height: 500px; }
+        .message { margin-bottom: 14px; max-width: 85%; }
+        .message.user { margin-left: auto; }
+        .message.bot { margin-right: auto; }
+        .msg-content { padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.5; }
+        .message.user .msg-content { background: #2563eb; color: #fff; border-bottom-right-radius: 4px; }
+        .message.bot .msg-content { background: #f0f0f0; color: #333; border-bottom-left-radius: 4px; }
+        .message.system .msg-content { background: #fff3cd; color: #856404; text-align: center; font-size: 12px; border-radius: 8px; }
+        .input-area { display: flex; padding: 12px 16px; border-top: 1px solid #eee; gap: 8px; }
+        .input-area input { flex: 1; padding: 10px 14px; border: 1px solid #ddd; border-radius: 24px; font-size: 14px; outline: none; }
+        .input-area input:focus { border-color: #2563eb; }
+        .input-area button { padding: 10px 20px; background: #2563eb; color: #fff; border: none; border-radius: 24px; font-size: 14px; cursor: pointer; font-weight: 500; }
+        .input-area button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .loading { text-align: center; padding: 8px; color: #888; font-size: 13px; }
+        .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #ddd; border-top-color: #2563eb; border-radius: 50%; animation: spin 0.6s linear infinite; margin-right: 6px; vertical-align: middle; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .file-list { margin-top: 10px; }
+        .file-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #f8f8f8; border-radius: 6px; font-size: 12px; }
+        .file-item .check { color: #166534; }
+        .footer { text-align: center; padding: 12px; font-size: 11px; color: #999; }
+        .config-bar { background: #f8fafc; border-bottom: 1px solid #e5e7eb; padding: 8px 16px; font-size: 12px; display: flex; align-items: center; gap: 8px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>AI RAG Document Q&A</h1>
+        <p>Upload a document and ask questions — powered by LangChain + OpenAI</p>
+    </div>
+    <div class="config-bar" id="configBar">
+        <span>API Key:</span>
+        <span id="apiStatus" class="status-badge status-demo">Demo Mode</span>
+        <input type="password" id="apiKeyInput" placeholder="sk-..." style="flex:1;padding:4px 8px;font-size:12px;border:1px solid #ddd;border-radius:4px;max-width:300px;">
+        <button onclick="setApiKey()" style="padding:4px 12px;font-size:11px;border:1px solid #ddd;border-radius:4px;background:#fff;cursor:pointer;">Set Key</button>
+    </div>
+    <div class="container">
+        <div class="upload-section">
+            <h3>Upload Document</h3>
+            <div class="upload-area" id="uploadArea" onclick="document.getElementById('fileInput').click()">
+                <div class="icon">📄</div>
+                <p>Drop a PDF or TXT file here, or click to browse</p>
+                <input type="file" id="fileInput" accept=".pdf,.txt" hidden>
+            </div>
+            <div class="file-list" id="fileList"></div>
+        </div>
+        <div class="chat-section">
+            <div class="messages" id="messages">
+                <div class="message bot">
+                    <div class="msg-content">Hi! I'm a RAG-powered document assistant. Upload a PDF or TXT file and ask me anything about its content. Currently running in <strong>demo mode</strong>.</div>
+                </div>
+            </div>
+            <div class="input-area">
+                <input type="text" id="questionInput" placeholder="Ask a question about your document...">
+                <button id="askBtn" onclick="askQuestion()">Send</button>
+            </div>
+        </div>
+    </div>
+    <div class="footer">Built with FastAPI + LangChain + OpenAI · Ready to deploy</div>
+
+    <script>
+        let uploadedFiles = [];
+
+        const uploadArea = document.getElementById("uploadArea");
+        const fileInput = document.getElementById("fileInput");
+        const fileList = document.getElementById("fileList");
+        const messages = document.getElementById("messages");
+        const questionInput = document.getElementById("questionInput");
+        const askBtn = document.getElementById("askBtn");
+        const apiKeyInput = document.getElementById("apiKeyInput");
+        const apiStatus = document.getElementById("apiStatus");
+
+        uploadArea.addEventListener("dragover", e => { e.preventDefault(); uploadArea.classList.add("dragover"); });
+        uploadArea.addEventListener("dragleave", () => uploadArea.classList.remove("dragover"));
+        uploadArea.addEventListener("drop", e => { e.preventDefault(); uploadArea.classList.remove("dragover"); if(e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]); });
+        fileInput.addEventListener("change", e => { if(e.target.files.length) handleFile(e.target.files[0]); });
+
+        async function handleFile(file) {
+            const formData = new FormData();
+            formData.append("file", file);
+            addMessage("system", `Processing ${file.name}...`);
+            try {
+                const res = await fetch("/api/upload", { method: "POST", body: formData });
+                const data = await res.json();
+                if(data.status === "ok") {
+                    uploadedFiles.push(file.name);
+                    renderFileList();
+                    addMessage("system", `Ready! ${file.name} processed (${data.chunks} chunks indexed)`);
+                } else {
+                    addMessage("system", `Failed: ${data.detail || data.error}`);
+                }
+            } catch(e) {
+                addMessage("system", `Upload error: ${e.message}`);
+            }
+        }
+
+        function renderFileList() {
+            fileList.innerHTML = uploadedFiles.map(f => `<div class="file-item"><span class="check">+</span>${f}</div>`).join("");
+        }
+
+        async function askQuestion() {
+            const question = questionInput.value.trim();
+            if(!question) return;
+            addMessage("user", question);
+            questionInput.value = "";
+            const loadingId = addLoading();
+            try {
+                const res = await fetch("/api/ask", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ question })
+                });
+                const data = await res.json();
+                removeLoading(loadingId);
+                addMessage("bot", data.answer);
+            } catch(e) {
+                removeLoading(loadingId);
+                addMessage("system", `Error: ${e.message}`);
+            }
+        }
+
+        function addMessage(type, text) {
+            const div = document.createElement("div");
+            div.className = `message ${type}`;
+            div.innerHTML = `<div class="msg-content">${text}</div>`;
+            messages.appendChild(div);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        let loadingIndex = 0;
+        function addLoading() {
+            const id = "loading-" + (loadingIndex++);
+            const div = document.createElement("div");
+            div.className = "message bot";
+            div.id = id;
+            div.innerHTML = `<div class="msg-content"><span class="spinner"></span>Thinking...</div>`;
+            messages.appendChild(div);
+            messages.scrollTop = messages.scrollHeight;
+            return id;
+        }
+
+        function removeLoading(id) {
+            const el = document.getElementById(id);
+            if(el) el.remove();
+        }
+
+        questionInput.addEventListener("keydown", e => { if(e.key === "Enter") askQuestion(); });
+
+        async function setApiKey() {
+            const key = apiKeyInput.value.trim();
+            if(!key.startsWith("sk-")) { alert("Please enter a valid OpenAI API key"); return; }
+            const res = await fetch("/api/set-key", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ key })
+            });
+            const data = await res.json();
+            if(data.status === "ok") {
+                apiStatus.className = "status-badge status-ready";
+                apiStatus.textContent = "Live AI";
+                addMessage("system", "OpenAI key set! You now have full RAG-powered Q&A.");
+            } else {
+                addMessage("system", `${data.detail || "Failed to set API key"}`);
+            }
+        }
+
+        fetch("/api/status").then(r => r.json()).then(data => {
+            if(data.api_key_set) {
+                apiStatus.className = "status-badge status-ready";
+                apiStatus.textContent = "Live AI";
+            }
+        });
+    </script>
+</body>
+</html>
